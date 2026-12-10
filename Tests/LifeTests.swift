@@ -20,6 +20,20 @@ struct LifeTests {
     let calm = MacState()
     let away = MacState(away: true)
 
+    @Test func aSecondClickInOneReactionIsAnotherReactionAThirdIsBrrrr() {
+        var life = Life(at: time(10))
+        #expect(life.clickWhileReacting(at: time(10, 1), count: 1, dice: rolls(0.2)) == [.jump])
+        #expect(life.clickWhileReacting(at: time(10, 1), count: 2, dice: rolls(0.2)) == [.shake])
+        #expect(life.clickWhileReacting(at: time(10, 1), count: 3, dice: rolls(0.2)) == [.shake])
+    }
+
+    @Test func onlyHisReactionsToYouCanBeInterruptedWithAShake() {
+        let reactions = [Move.jump, .perk, .backflip, .bothered, .shake].filter(\.isReaction)
+        let others = [Move.wake, .fallAsleep, .oneEye, .rollOver, .rollBack, .glanceLeft, .glanceRight, .yawn].filter(\.isReaction)
+        #expect(reactions.count == 5)
+        #expect(others.isEmpty)
+    }
+
     @Test func goingAwayPutsHimToSleepOnce() {
         var life = Life(at: time(10))
         #expect(life.tick(at: time(10, 1), mac: away, calendar: calendar, dice: rolls(0.5)) == [.fallAsleep])

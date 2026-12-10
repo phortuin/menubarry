@@ -9,6 +9,17 @@ enum Loop: String {
 enum Move: String {
     case wake, fallAsleep, oneEye, rollOver, rollBack
     case glanceLeft, glanceRight, perk, jump, backflip, yawn, bothered
+    /// Brrrr: a shiver, when you click him again while he's still reacting.
+    case shake
+
+    /// Whether this is him reacting to you, which another click interrupts
+    /// with a shake.
+    var isReaction: Bool {
+        switch self {
+        case .jump, .perk, .backflip, .bothered, .shake: true
+        default: false
+        }
+    }
 }
 
 /// What the Mac is up to, as far as Barry notices.
@@ -93,6 +104,14 @@ struct Life {
         let moves = bother(at: now, dice: dice)
         let roll = dice()
         return moves + [roll < 0.4 ? .jump : roll < 0.8 ? .perk : .backflip]
+    }
+
+    /// A click while he's still reacting to you, `count` the clicks so far
+    /// in this reaction, this one included: the first is just another
+    /// reaction; after that he's had enough: brrrr.
+    mutating func clickWhileReacting(at now: Date, count: Int, dice: () -> Double) -> [Move] {
+        let moves = click(at: now, dice: dice)
+        return count >= 2 ? [.shake] : moves
     }
 
     /// You switched apps: now and then he glances toward the app's menus.

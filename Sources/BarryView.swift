@@ -10,6 +10,11 @@ final class BarryView: NSView {
     private(set) var loop = Loop.awake
     private var queue: [Move] = []
     private(set) var isMoving = false
+    /// The move playing now, if any.
+    private(set) var current: Move?
+    /// Counts the moves started, so a move cut off by another doesn't end
+    /// the new one when Core Animation reports it finished.
+    private var started = 0
     private var gaze = CGVector.zero
     /// Called when a move ends and he's back in his loop.
     var onSettled: () -> Void = {}
@@ -67,6 +72,12 @@ final class BarryView: NSView {
         }
     }
 
+    /// Cuts the move playing now short and plays `moves` instead.
+    func interrupt(with moves: [Move]) {
+        queue = moves
+        next()
+    }
+
     /// Changes his loop; it starts once his moves are done.
     func settle(in loop: Loop) {
         guard loop != self.loop else { return }
@@ -103,6 +114,7 @@ final class BarryView: NSView {
     private func next() {
         guard body.bounds.height > 0, !queue.isEmpty else {
             isMoving = false
+            current = nil
             startLoop()
             onSettled()
             return
@@ -110,11 +122,17 @@ final class BarryView: NSView {
         isMoving = true
         gaze = .zero
         let move = queue.removeFirst()
+        current = move
+        started += 1
+        let mine = started
         superview?.setAccessibilityLabel("Barry, \(move.rawValue)")
         let frames = shapes(move.script, in: body.bounds.size)
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
-            MainActor.assumeIsolated { self?.next() }
+            MainActor.assumeIsolated {
+                guard let self, self.started == mine else { return }
+                self.next()
+            }
         }
         run(frames, duration: move.script.duration, repeating: false)
         CATransaction.commit()

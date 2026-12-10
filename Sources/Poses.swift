@@ -7,6 +7,8 @@ typealias Outline = [CGPoint]
 
 enum Eye: Equatable {
     case round, relax, happy, closed, squeeze, wide, back
+    /// Shuddering: big, bold > <.
+    case cringe
 }
 
 /// A key pose in a move or loop: his outline, his eyes (left, right), where
@@ -80,6 +82,8 @@ struct Easing {
     static let out = Easing(x1: 0.2, y1: 0.8, x2: 0.4, y2: 1)
     /// Speeding up: a fall.
     static let gravity = Easing(x1: 0.6, y1: 0, x2: 0.9, y2: 0.6)
+    /// Even: for waves, which shouldn't pause between poses.
+    static let linear = Easing(x1: 0, y1: 0, x2: 1, y2: 1)
 
     func callAsFunction(_ x: Double) -> Double {
         func bezier(_ t: Double, _ a: Double, _ b: Double) -> Double {
@@ -266,12 +270,43 @@ extension Move {
                 Frame(lump, .round), Frame(yawnUp, .squeeze, mouth: true), Frame(yawnUp, .squeeze, mouth: true),
                 Frame(lump, .relax), Frame(lump, .round),
             ], [0, 0.2, 0.55, 0.75, 1])
+        case .shake:
+            shudder
         case .bothered:
             Script(1.6, [
                 Frame(lump, .round), Frame(tall, .happy), Frame(leaning(tall, 0.12), .happy),
                 Frame(leaning(tall, -0.1), .happy), Frame(leaning(tall, 0.06), .happy), Frame(tall, .happy), Frame(lump, .round),
             ], [0, 0.15, 0.32, 0.5, 0.66, 0.82, 1])
         }
+    }
+}
+
+/// Brrrr: waves run through him from side to side while he sways, deep
+/// enough to see at one pixel per point, strongest at first and dying out.
+private let shudder: Script = {
+    let steps = 16
+    let frames = (0...steps).map { k -> Frame in
+        guard k > 0, k < steps else { return Frame(lump, .round) }
+        let fade = 1 - Double(k) / Double(steps)
+        let sway = (k % 2 == 0 ? 1.0 : -1.0) * 0.12 * fade
+        return Frame(rippled(leaning(lump, sway), phase: Double(k) * 1.3, depth: 5 * fade), k < steps - 2 ? .cringe : .round)
+    }
+    return Script(1.3, frames, (0...steps).map { Double($0) / Double(steps) }, easings: Array(repeating: .linear, count: steps))
+}()
+
+/// `shape` with a wave running through it from side to side: each point
+/// pushed out from his middle by up to `depth` points, `phase` along the
+/// wave. Dips go half as deep, so he doesn't pinch through; bumps on top
+/// rise a little less than the full depth; sideways the push is smaller, so
+/// he stays inside his item; points on the ground stay on it.
+private func rippled(_ shape: Outline, phase: Double, depth: Double) -> Outline {
+    shape.map { p in
+        let dx = p.x, dy = p.y - turnCentre
+        let length = max((dx * dx + dy * dy).squareRoot(), 0.001)
+        let wave = sin(p.x / 2.2 - phase)
+        let push = depth * (wave < 0 ? wave / 2 : wave)
+        let up = push > 0 && dy < 0 ? 0.7 : 1
+        return CGPoint(x: p.x + 0.6 * dx / length * push, y: min(p.y + up * dy / length * push, max(p.y, 0)))
     }
 }
 
@@ -396,6 +431,13 @@ private func eye(_ eye: Eye, mirrored: Bool) -> CGPath {
             $0.move(to: CGPoint(x: -1.3 * side, y: -1.4))
             $0.addLine(to: CGPoint(x: 1.3 * side, y: 0))
             $0.addLine(to: CGPoint(x: -1.3 * side, y: 1.4))
+        }
+    case .cringe:
+        let side = mirrored ? -1.0 : 1.0
+        return line(1.7) {
+            $0.move(to: CGPoint(x: -1.9 * side, y: -2))
+            $0.addLine(to: CGPoint(x: 1.9 * side, y: 0))
+            $0.addLine(to: CGPoint(x: -1.9 * side, y: 2))
         }
     case .wide:
         // The pupil sits inside the hole, so with the even-odd rule it stays

@@ -14,6 +14,8 @@ final class MenuBar: NSObject {
     private var tick: Timer?
     /// When the pointer came over him, while it's there.
     private var hoverStart: Date?
+    /// Clicks while he's still reacting to you, since the reaction began.
+    private var clicksInReaction = 0
 
     override init() {
         // A status item made with a length always has a button.
@@ -39,7 +41,11 @@ final class MenuBar: NSObject {
         menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         gaze.onLook = { [weak self] in self?.view.look($0) }
         gaze.onBlink = { [weak self] in self?.view.blink() }
-        view.onSettled = { [weak self] in self?.updateGaze() }
+        view.onSettled = { [weak self] in
+            // A reaction is over; the next one counts its clicks afresh.
+            self?.clicksInReaction = 0
+            self?.updateGaze()
+        }
         mac.onChange = { [weak self] in self?.pass() }
         mac.onAppSwitch = { [weak self] in
             self?.act { $0.appSwitched(dice: dice) }
@@ -94,6 +100,10 @@ final class MenuBar: NSObject {
             item.menu = menu
             item.button?.performClick(nil)
             item.menu = nil
+        } else if view.current?.isReaction == true {
+            clicksInReaction += 1
+            view.interrupt(with: life.clickWhileReacting(at: Date(), count: clicksInReaction, dice: dice))
+            updateGaze()
         } else {
             act { $0.click(at: Date(), dice: dice) }
         }
