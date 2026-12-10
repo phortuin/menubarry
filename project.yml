@@ -1,0 +1,56 @@
+# Generate the Xcode project with:  brew install xcodegen && xcodegen
+name: Menubarry
+options:
+  bundleIdPrefix: com.phortuin
+  deploymentTarget:
+    macOS: "27.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    # Semver: minor for features, patch for fixes. The build number is the git
+    # commit count, stamped by scripts/build-number.sh (see postBuildScripts).
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Menubarry:
+    type: application
+    platform: macOS
+    sources:
+      - Sources
+    scheme:
+      testTargets: [MenubarryTests]
+    postBuildScripts:
+      - name: Build number from git
+        # The processed Info.plist as input orders this after Xcode writes it
+        # (otherwise it may write CURRENT_PROJECT_VERSION back over the stamp).
+        inputFiles: ["$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)"]
+        basedOnDependencyAnalysis: false
+        script: '"$SRCROOT/scripts/build-number.sh"'
+    settings:
+      base:
+        PRODUCT_NAME: Menubarry
+        PRODUCT_BUNDLE_IDENTIFIER: com.phortuin.menubarry
+        # Signed to run locally: no Apple ID needed on this Mac.
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: NO
+        GENERATE_INFOPLIST_FILE: YES
+        # Menu bar only: no Dock icon, no app menu.
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
+        # The build-number script reads .git, outside any declared input.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+  MenubarryTests:
+    type: bundle.unit-test
+    platform: macOS
+    # The tested file is compiled into the tests, so a test run doesn't launch
+    # the app: a launch would add a second Barry to the menu bar and share
+    # the installed app's saved state.
+    sources:
+      - Tests
+      - Sources/Needs.swift
+    settings:
+      base:
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        GENERATE_INFOPLIST_FILE: YES
