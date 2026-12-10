@@ -23,6 +23,9 @@ struct Frame {
     var up = 0.0
     var turn = 0.0
     var roll = 0.0
+    /// Moves each eye on its own, mirrored: the left eye by this, the right
+    /// one by its mirror image, so they can go round in opposite directions.
+    var mirrored = CGVector.zero
     var mouth = false
     var drop = false
 
@@ -128,8 +131,12 @@ private let heavyRight = heavyLeft.indices.map { i in
     return CGPoint(x: -p.x, y: p.y)
 }
 
-/// Perked up: the lump stretched, taller and narrower, still his rounded self.
-private let tall = scaled(lump, 0.62, 1.66)
+/// Perked up: the lump stretched up like a pear, his weight staying low:
+/// wide at the bottom, narrowing toward the top.
+private let tall = lump.map { p in
+    let y = p.y * 1.66
+    return CGPoint(x: p.x * (0.74 - 0.26 * max(0, -y) / 19), y: y)
+}
 private let breathing = scaled(lump, 1.02, 0.94)
 private let squash = scaled(lump, 1.12, 0.8)
 private let long = scaled(lump, 1.22, 0.72)
@@ -237,11 +244,7 @@ extension Move {
         case .glanceRight:
             glance(1)
         case .perk:
-            Script(3.4, [
-                Frame(lump, .round), Frame(squash, .round), Frame(overshoot, .happy), Frame(tall, .happy),
-                Frame(leaning(tall, 0.12), .happy), Frame(leaning(tall, -0.09), .happy), Frame(tall, .happy),
-                Frame(tall, .happy), Frame(squash, .round), Frame(lump, .round),
-            ], [0, 0.1, 0.28, 0.38, 0.47, 0.56, 0.64, 0.8, 0.9, 1])
+            perkUp
         case .jump:
             // Weight: a slow, deep crouch, a quick take-off, a hang at the top,
             // a fall that speeds up and a heavy landing that squashes him wide.
@@ -275,12 +278,9 @@ extension Move {
             // The jump up to its landing, which serves as the backflip's
             // crouch; the backflip up to its landing, which serves as the
             // stretch's squash; then perking up.
-            chain([(Move.jump.script, 0...6), (Move.backflip.script, 2...7), (Move.perk.script, 2...9)])
+            chain([(Move.jump.script, 0...6), (Move.backflip.script, 2...7), (perkUp, 2...(perkUp.frames.count - 1))])
         case .bothered:
-            Script(1.6, [
-                Frame(lump, .round), Frame(tall, .happy), Frame(leaning(tall, 0.12), .happy),
-                Frame(leaning(tall, -0.1), .happy), Frame(leaning(tall, 0.06), .happy), Frame(tall, .happy), Frame(lump, .round),
-            ], [0, 0.15, 0.32, 0.5, 0.66, 0.82, 1])
+            laugh
         }
     }
 }
@@ -312,6 +312,53 @@ private func chain(_ pieces: [(Script, ClosedRange<Int>)]) -> Script {
         rolled = rolled || frames.last?.roll == 1
     }
     return Script(clock, frames, moments.map { $0 / clock }, easings: easings)
+}
+
+/// Hovered over: he rolls his eyes, each eye once round its own spot, the
+/// left one clockwise and the right one counterclockwise, then giggles, ^^
+/// eyes and his shoulders shaking in quick small bounces.
+private let laugh: Script = {
+    // Starting at the top; in y-down points a growing angle goes clockwise.
+    // Each circle sits a little further out from his middle, so the eyes
+    // swing wide yet miss each other when both come round toward his nose.
+    let steps = 8
+    let rolling = (0...steps).map { k -> Frame in
+        let angle = -Double.pi / 2 + 2 * .pi * Double(k) / Double(steps)
+        var frame = Frame(lump, .round)
+        frame.mirrored = CGVector(dx: -0.8 + 2 * cos(angle), dy: 1.7 * sin(angle))
+        return frame
+    }
+    let shakes = 9
+    let giggle = (1...shakes).map { k in
+        k % 2 == 1 ? Frame(scaled(lump, 1.03, 0.92), .happy) : Frame(scaled(lump, 0.98, 1.05), .happy, up: 1.2)
+    }
+    let frames = [Frame(lump, .round)] + rolling + giggle + [Frame(lump, .happy), Frame(lump, .round)]
+    // The roll takes 0.8 of the 2.4 seconds.
+    let times = [0.0] + (0...steps).map { 0.04 + 0.8 / 2.4 * Double($0) / Double(steps) }
+        + (1...shakes).map { 0.4 + 0.46 * Double($0 - 1) / Double(shakes - 1) } + [0.93, 1]
+    let easings = [Easing.inOut] + Array(repeating: Easing.linear, count: steps) + [.out]
+        + Array(repeating: Easing.linear, count: shakes - 1) + [.inOut, .inOut]
+    return Script(2.4, frames, times, easings: easings)
+}()
+
+/// Perking up: a squash, up into the pear with a little overshoot, the
+/// jiggle's waves running through him, and back down.
+private let perkUp: Script = {
+    let steps = 8
+    let frames = [Frame(lump, .round), Frame(squash, .round), Frame(overshoot, .happy), Frame(tall, .happy)]
+        + waves(steps) + [Frame(tall, .happy), Frame(squash, .round), Frame(lump, .round)]
+    let times = [0.0, 0.1, 0.28, 0.36] + (1...steps).map { 0.36 + 0.38 * Double($0) / Double(steps) } + [0.8, 0.9, 1]
+    let easings = [Easing.inOut, .inOut, .inOut, .out] + Array(repeating: Easing.linear, count: steps - 1) + [.inOut, .inOut, .inOut]
+    return Script(3.4, frames, times, easings: easings)
+}()
+
+/// Waves running through him, perked up, while he bounces a little:
+/// `steps` poses, fading out, deep enough to see at one pixel per point.
+private func waves(_ steps: Int) -> [Frame] {
+    (1...steps).map { k in
+        let fade = 1 - Double(k) / Double(steps + 1)
+        return Frame(rippled(tall, phase: Double(k) * 1.3, depth: 3.5 * fade), .happy, up: k % 2 == 0 ? 1.5 * fade : 0)
+    }
 }
 
 /// Brrrr: waves run through him from side to side while he sways, deep
@@ -387,6 +434,7 @@ func at(_ script: Script, _ u: Double) -> Frame {
     frame.up = mix(a.up, b.up)
     frame.turn = mix(a.turn, b.turn)
     frame.roll = mix(a.roll, b.roll)
+    frame.mirrored = CGVector(dx: mix(a.mirrored.dx, b.mirrored.dx), dy: mix(a.mirrored.dy, b.mirrored.dy))
     return frame
 }
 
@@ -422,8 +470,9 @@ func shapes(_ frame: Frame, gaze: CGVector = .zero, in size: CGSize) -> Shapes {
         let at = place(CGPoint(x: eyes.x + offset.x, y: eyes.y + offset.y))
         return CGAffineTransform(translationX: at.x, y: at.y).rotated(by: angle)
     }
-    mask.addPath(eye(frame.left, mirrored: false), transform: turnAndPlace(CGPoint(x: -3.8, y: 0)))
-    mask.addPath(eye(frame.right, mirrored: true), transform: turnAndPlace(CGPoint(x: 3.8, y: 0)))
+    let own = frame.mirrored
+    mask.addPath(eye(frame.left, mirrored: false), transform: turnAndPlace(CGPoint(x: -3.8 + own.dx, y: own.dy)))
+    mask.addPath(eye(frame.right, mirrored: true), transform: turnAndPlace(CGPoint(x: 3.8 - own.dx, y: own.dy)))
     if frame.mouth {
         mask.addEllipse(in: CGRect(x: -1.4, y: 1.5, width: 2.8, height: 3.4), transform: turnAndPlace(.zero))
     }

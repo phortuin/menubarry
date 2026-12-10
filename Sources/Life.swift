@@ -95,7 +95,8 @@ struct Life {
         }
     }
 
-    /// The pointer over him: a happy wiggle, waking him if he sleeps.
+    /// The pointer resting on him: he rolls his eyes, then giggles, waking
+    /// him if he sleeps.
     mutating func hover(at now: Date, dice: () -> Double) -> [Move] {
         bother(at: now, dice: dice) + [.bothered]
     }

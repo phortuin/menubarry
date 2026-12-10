@@ -14,6 +14,7 @@ final class MenuBar: NSObject {
     private var tick: Timer?
     /// When the pointer came over him, while it's there.
     private var hoverStart: Date?
+    private var hoverWait: Timer?
     /// Clicks while he's still reacting to you, since the reaction began.
     private var clicksInReaction = 0
 
@@ -111,20 +112,35 @@ final class MenuBar: NSObject {
         }
     }
 
+    /// The pointer on him for 5 seconds, resting or moving, bothers him: he
+    /// rolls his eyes and giggles, and again each time that ends while the
+    /// pointer keeps moving over him.
     @objc(mouseEntered:) func mouseEntered(_ event: NSEvent) {
         hoverStart = Date()
+        hoverWait?.invalidate()
+        let timer = Timer(timeInterval: Self.hoverDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hovered() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        hoverWait = timer
     }
 
-    /// The pointer moving over him for a moment bothers him: a happy wiggle,
-    /// again each time it ends while the pointer keeps moving.
     @objc(mouseMoved:) func mouseMoved(_ event: NSEvent) {
-        guard let hoverStart, Date().timeIntervalSince(hoverStart) >= 0.6, !view.isMoving else { return }
-        act { $0.hover(at: Date(), dice: dice) }
+        hovered()
     }
 
     @objc(mouseExited:) func mouseExited(_ event: NSEvent) {
         hoverStart = nil
+        hoverWait?.invalidate()
     }
+
+    private func hovered() {
+        // A little early is fine: the timer may fire a hair before its time.
+        guard let hoverStart, Date().timeIntervalSince(hoverStart) >= Self.hoverDelay - 0.1, !view.isMoving else { return }
+        act { $0.hover(at: Date(), dice: dice) }
+    }
+
+    private static let hoverDelay: TimeInterval = 5
 
     @objc private func showAbout() {
         NSApp.activate()

@@ -16,10 +16,12 @@ is generated and not in git. Signed to run locally (no Apple ID).
   eyes, a sweat drop at his temple) and **droopy** (low battery: spread out).
 - **Moves**, once and back to his loop: **waking up**, **falling asleep**,
   **one eye open**, **rolling over** (from on his back to asleep) and
-  **rolling back**, **glance**, **perking up** (stretched up, taller and
-  narrower, ^^ eyes), **jump**, **backflip** (his face rolls over his back),
+  **rolling back**, **glance**, **perking up** (stretched up like a pear,
+  ^^ eyes, a jiggle running through him), **jump**, **backflip** (his face rolls over his back),
   **the combo** (a jump, straight into a backflip, straight into perking up),
-  **yawn**, **bothered** (a happy wiggle) and **brrrr** (a third click while
+  **yawn**, **bothered** (the pointer on him for 5
+  seconds: each eye rolls once round, the left clockwise and the right
+  counterclockwise, then a giggle with shaking shoulders) and **brrrr** (a third click while
   he's still reacting; the second is another reaction: waves shudder
   through him).
 - **Bothered**: a click on him or the pointer moving over him. He wakes if
