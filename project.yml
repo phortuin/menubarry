@@ -44,11 +44,10 @@ targets:
     type: bundle.unit-test
     platform: macOS
     # The tested file is compiled into the tests, so a test run doesn't launch
-    # the app: a launch would add a second Barry to the menu bar and share
-    # the installed app's saved state.
+    # the app: a launch would add a second Barry to the menu bar.
     sources:
       - Tests
-      - Sources/Needs.swift
+      - Sources/Life.swift
     settings:
       base:
         CODE_SIGN_IDENTITY: "-"

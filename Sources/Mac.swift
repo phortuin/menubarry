@@ -2,12 +2,15 @@ import AppKit
 import IOKit.ps
 
 /// Watches the Mac for what Barry reacts to: whether you are at it, how
-/// busy it is, and its battery. Memory pressure and the battery are pushed
-/// by macOS; idle time and CPU load have no push, so `sample` reads them.
-/// `onChange` is called when a pushed value changes the state.
+/// busy it is, its battery, switching apps and starting to type. Memory
+/// pressure, the battery and app switches are pushed by macOS; idle time,
+/// typing and CPU load have no push, so `sample` reads them. `onChange` is
+/// called when a pushed value changes the state.
 @MainActor
 final class Mac {
     var onChange: () -> Void = {}
+    var onAppSwitch: () -> Void = {}
+    private var keysIdle: TimeInterval = 0
     private(set) var state = MacState()
     private var memoryPressed = false
     private var cpuBusyInARow = 0
@@ -19,19 +22,29 @@ final class Mac {
         watchMemory()
         watchBattery()
         readBattery()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.onAppSwitch() }
+        }
     }
 
-    /// Reads idle time and CPU load; call it now and then.
-    func sample() {
-        // Reading how long since the last input needs no permission.
+    /// Reads idle time, typing and CPU load; call it now and then. Returns
+    /// whether you started typing after a pause since the last call.
+    @discardableResult
+    func sample() -> Bool {
+        // Reading how long since the last input, or the last key, needs no
+        // permission: only when, never which key.
         let anyInput = CGEventType(rawValue: ~0)!
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
         state.away = idle >= 5 * 60
+        let keys = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+        let typingResumed = keysIdle >= 2 * 60 && keys < keysIdle && keys < 30
+        keysIdle = keys
         if let load = cpuLoad() {
             cpuBusyInARow = load > 0.7 ? cpuBusyInARow + 1 : 0
         }
         // Two samples in a row, so a short spike doesn't fluster him.
         state.busy = memoryPressed || cpuBusyInARow >= 2
+        return typingResumed
     }
 
     /// The share of CPU time spent working since the last call, 0 to 1.

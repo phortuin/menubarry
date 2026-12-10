@@ -1,14 +1,14 @@
 # Menubarry
 
-> Barry, a tamagotchi that lives in the menu bar
+> Barry, a little jelly creature who lives in the menu bar
 
-- Has needs (Hunger, Fun, Energy, Clean) that drop while you use the Mac; Feed, Play, Clean up and Put to bed from his menu
-- Wants his coffee in the morning, dips after lunch and gets tired as the day goes on
-- Gets sick when neglected and better with Medicine; never dies
-- Dozes when you're away, sweats when the Mac is busy, droops when the battery is low
-- Sits as a plain pill and gets up on his feet when he's lively
-- Follows the pointer with his eyes, and bobs happily when you move it over him
-- Works with dark/light color scheme, and costs no CPU while you're not using the Mac
+- Goes about his day by himself: sleeps (sometimes on his back), rests, looks around, perks up, jumps, does a backflip, yawns
+- Follows the pointer with his eyes now and then
+- Click him, or move the pointer over him, and he wakes up, jumps or wiggles happily, and stays lively for a while
+- Notices the Mac: dozes off when you're away and wakes when you're back, gets flustered when it's busy, droops on low battery, glances when you switch apps or start typing
+- Livelier in the morning, sleepier in the evening
+- Right-click for the menu
+- Works with dark/light color scheme, and costs no CPU while he breathes and moves
 
 A cousin of the little dude in [MenubarTimer](https://github.com/phortuin/menubar-timer). Built with [Claude Code](https://claude.com/claude-code).
 
@@ -24,8 +24,6 @@ $ cp -R build/Build/Products/Release/Menubarry.app /Applications/
 ```
 
 Run the tests with `xcodebuild test -scheme Menubarry -derivedDataPath build/tests`.
-
-Hold Option while opening Barry's menu for **Speed up time ×60**, to see his needs run down within minutes.
 
 ## License
 

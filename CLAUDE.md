@@ -1,50 +1,49 @@
 # Menubarry: project notes
 
-A tamagotchi in the macOS menu bar: Barry, a cousin of the little dude in
-`../menubar-timer`. An AppKit status item and menu, no Dock icon, macOS 27.
-Built from `project.yml` with XcodeGen; the `.xcodeproj` is generated and not
-in git. Signed to run locally (no Apple ID).
+Barry, a jelly creature who lives in the macOS menu bar: a cousin of the
+little dude in `../menubar-timer`. He goes about his day by himself and reacts
+to you and to the Mac. An AppKit status item with a Core Animation view, no
+Dock icon, macOS 27. Built from `project.yml` with XcodeGen; the `.xcodeproj`
+is generated and not in git. Signed to run locally (no Apple ID).
 
 ## Vocabulary
 
-- **Barry**: the pet in the menu bar. The app is **Menubarry**.
-- **Needs**: **Hunger**, **Fun**, **Energy**, **Clean**, each from full to
-  empty, shown as five blocks at the top of the menu (full blocks: well met).
-  Menu items that fill them: **Feed**, **Play**, **Put to bed** / **Wake
-  up**, **Clean up**, and **Coffee** from 9:00 until noon, until he's had it.
-- **Mess**: the pile beside him once Clean is low; Clean up removes it.
-- **Sick**: after a need has been empty for a while of use; only
-  **Medicine** cures it. He never dies.
-- **Asleep**: put to bed; Energy refills, he wakes when it's full.
-  **Dozing**: you've been away from the Mac for a while.
-- **Daily rhythm**: a dip after lunch, tired after 16:00, properly tired
-  after 20:00 (and through the night): Energy drops faster, he yawns.
-- **Moods**: content, happy, wants coffee, hungry, bored, tired, yawning,
-  dirty, sick, asleep, dozing, drained (low battery), busy (high CPU or
-  critical memory pressure), playing, eating, petted. One shows at a time, by weight
-  (`mood(of:)`); playing, eating, yawning and petted are short reactions on
-  top.
-- **Petting**: moving the pointer over him for a second; he stands and bobs
-  with happy eyes while it keeps moving.
-- **Sitting / standing**: he sits as the plain pill and gets up on his feet
-  for the lively moods (`Mood.stands`).
-- **Eyes**: rest ahead until you move the pointer, then follow it for a
-  while, blink and settle, and pause before noticing it again; on the
-  pointer while the menu is open. They never move on their own. Shut or
-  happy eyes (^^) **peek**: now and then they open from a slit to look at
-  the pointer, then blink back. Dozing, they stay shut.
+- **Barry**: the creature in the menu bar. The app is **Menubarry**.
+- **His day**: the cycle he goes through on his own.
+- **Loops**, what he is while nothing happens, on repeat: **asleep**, **on
+  his back** (asleep, lopsided, his bulk shifting side to side), **resting**
+  (∪ eyes), **awake** (round eyes), **flustered** (the Mac is busy: wide
+  eyes, a sweat drop at his temple) and **droopy** (low battery: spread out).
+- **Moves**, once and back to his loop: **waking up**, **falling asleep**,
+  **one eye open**, **rolling over** (from on his back to asleep) and
+  **rolling back**, **glance**, **perking up** (stretched up as the little
+  ghost, ^^ eyes), **jump**, **backflip**, **yawn**, **bothered** (a happy
+  wiggle).
+- **Bothered**: a click on him or the pointer moving over him. He wakes if
+  asleep and stays **lively** for a while: awake, quicker to move, his eyes
+  following the pointer more, like a dog that's been petted.
+- **Incidents**: things on the Mac that catch his eye: switching apps, and
+  starting to type after a pause.
+- **The lump**: his outline at rest. **The little ghost**: perked up.
 
 ## Rules
 
-- Needs drop only while you use the Mac. Time the Mac sleeps doesn't
-  count, so he doesn't wake up starving or sick every morning.
-- Barry is one template image (one colour, eyes and mouth cut out) so macOS
-  turns him black or white with the menu bar. Keep it that way.
-- The design lives in Claude Design: moods, behaviours, rules and menu at
-  https://claude.ai/artifact/HB67zpZN9ad5fbrFqiJEQW; its Barry component
-  mirrors `Drawing.swift` (points, y down). The first body exploration is
-  at https://claude.ai/artifact/NEqEa31QpbnLR64sTuXhfe.
-- Barry evolving is planned for later.
+- Calm: mostly resting and awake, a move every few minutes. Lively for a
+  while after you bother him.
+- He doesn't need you: no needs, no care, nothing to keep up. A left click
+  is for him; his menu (About, Quit) is on right-click and Control-click.
+- He draws in the menu bar's text colour, with his eyes, mouth and drop cut
+  out of him, so he follows a light or dark menu bar.
+- His item is as wide as his widest pose, so the icons beside him never shift.
+- He's checked at 1×: on a non-Retina screen a point is one pixel, so no line
+  thinner than 1.5 points and no eye smaller than about 4.
+- Every outline has the same 16 points in the same order, so poses can flow
+  into each other; a new outline must keep that order (see `heavyRight`).
+- The design lives in Claude Design, the Blob page, board "8. His day":
+  https://claude.ai/artifact/HB67zpZN9ad5fbrFqiJEQW. Its Barry component
+  mirrors `Poses.swift`.
+- Barry evolving is planned for later. Tried and dropped: the tamagotchi with
+  needs and care, the pill with feet (see the decision log).
 
 ## Build
 
@@ -58,31 +57,28 @@ cp -R build/Build/Products/Release/Menubarry.app /Applications/
 ```
 
 Tests: `xcodebuild test -scheme Menubarry -derivedDataPath build/tests`.
-They compile `Needs.swift` in, so a run doesn't launch the app.
-
-The Option key held while opening the menu shows **Speed up time ×60**, for
-trying him out.
+They compile `Life.swift` in, so a run doesn't launch the app.
 
 ## Code
 
-- `Needs.swift`: the pure part, tested: `Pet` (needs, sick, asleep, care
-  actions), `rhythm`, `MacState` and `mood(of:)`.
-- `Motion.swift`: eyes, getting up and hopping; frames only while he moves.
-- `Drawing.swift`: Barry per mood as a template image.
-- `Mac.swift`: idle, CPU load, memory pressure, battery.
-- `MenuBar.swift`: status item, menu, the 15-second tick, saving `Pet` in
-  `UserDefaults`.
+- `Life.swift`: his day, pure and tested: loops, moves, being bothered, what
+  the Mac does, the time of day.
+- `Poses.swift`: his outlines, eyes and every loop and move as key poses,
+  turned into paths for Core Animation.
+- `BarryView.swift`: the view; plays moves in order, then his loop.
+- `Gaze.swift`: when his eyes follow the pointer.
+- `Mac.swift`: away, busy, battery, app switches, typing after a pause.
+- `MenuBar.swift`: the status item, clicks, hover, the right-click menu and
+  the 15-second tick.
 
 ## Performance budgets
 
-- **Idle CPU ~0%**: one timer every 15 s (with tolerance) samples the Mac
-  and lets time pass; frames run only while he moves. Check: Activity
-  Monitor over a few minutes with no input.
-- **Pushed, not polled**: memory pressure (dispatch source) and battery
-  (IOKit notification). Idle time and CPU load have no push and are read on
-  the tick.
-- **One frame under 1 ms** to build Barry's image.
-- Every new image costs AppKit a snapshot of the menu bar item, far more than
-  drawing it: redraw only when something changed, and never animate while
-  nobody is at the Mac. Tried and dropped: eyes wandering on their own, a
-  30 fps cap (see the decision log, Eyes).
+- **Core Animation, not image per frame**: his loops and moves are path
+  animations the system plays, so breathing and moving cost the app nothing.
+  Drawing an image per frame cost about 10 ms of AppKit work a frame (see the
+  decision log, Eyes). Check: CPU time over a minute with no input stays at
+  zero.
+- The app wakes only for the 15-second tick (with tolerance), the pointer
+  while his eyes may follow it, and a move's start.
+- **Pushed, not polled**: memory pressure, battery and app switches. Idle
+  time, typing and CPU load have no push and are read on the tick.

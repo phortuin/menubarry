@@ -1,0 +1,426 @@
+import AppKit
+
+/// One of Barry's outlines: 16 points clockwise from the middle of the
+/// ground, in points, with y down and the ground at 0, so up is negative.
+/// Every outline has the same 16 points, so one can flow into the next.
+typealias Outline = [CGPoint]
+
+enum Eye: Equatable {
+    case round, relax, happy, closed, squeeze, wide, back
+}
+
+/// A key pose in a move or loop: his outline, his eyes (left, right), where
+/// they look, how far he's lifted, how far he's turned (degrees clockwise),
+/// how far his face has rolled over his back (0 to 1, see `faceRoll`), and
+/// whether his yawning mouth and his sweat drop show.
+struct Frame {
+    var outline: Outline
+    var left: Eye
+    var right: Eye
+    var look = CGVector.zero
+    var up = 0.0
+    var turn = 0.0
+    var roll = 0.0
+    var mouth = false
+    var drop = false
+
+    init(_ outline: Outline, _ eyes: Eye, look: CGVector = .zero, up: Double = 0, turn: Double = 0, roll: Double = 0, mouth: Bool = false, drop: Bool = false) {
+        self.init(outline, eyes, eyes, look: look, up: up, turn: turn, roll: roll, mouth: mouth, drop: drop)
+    }
+
+    init(_ outline: Outline, _ left: Eye, _ right: Eye, look: CGVector = .zero, up: Double = 0, turn: Double = 0, roll: Double = 0, mouth: Bool = false, drop: Bool = false) {
+        self.outline = outline
+        self.left = left
+        self.right = right
+        self.look = look
+        self.up = up
+        self.turn = turn
+        self.roll = roll
+        self.mouth = mouth
+        self.drop = drop
+    }
+}
+
+/// How far his face moves up for `roll`, in points: over the first half it
+/// slides up and off his top edge, over the second it comes back in from
+/// below, so at 1 it's back in place, as if he went over backwards. Holes
+/// are only cut where they overlap him, so off his edge his face is gone.
+private func faceRoll(_ roll: Double) -> Double {
+    let travel = 12.0
+    return roll < 0.5 ? -2 * roll * travel : 2 * (1 - roll) * travel
+}
+
+/// Key poses at key times (0 to 1) over `duration` seconds, with an easing
+/// for each step between them.
+struct Script {
+    var duration: Double
+    var frames: [Frame]
+    var times: [Double]
+    var easings: [Easing]
+
+    init(_ duration: Double, _ frames: [Frame], _ times: [Double], easings: [Easing]? = nil) {
+        self.duration = duration
+        self.frames = frames
+        self.times = times
+        self.easings = easings ?? Array(repeating: .inOut, count: frames.count - 1)
+    }
+
+    /// The same poses played backwards.
+    var reversed: Script {
+        Script(duration, frames.reversed(), times.reversed().map { 1 - $0 }, easings: easings.reversed())
+    }
+}
+
+/// A cubic timing curve from (0, 0) to (1, 1), as in CSS.
+struct Easing {
+    var x1, y1, x2, y2: Double
+
+    static let inOut = Easing(x1: 0.42, y1: 0, x2: 0.58, y2: 1)
+    /// Quick to start: a take-off.
+    static let out = Easing(x1: 0.2, y1: 0.8, x2: 0.4, y2: 1)
+    /// Speeding up: a fall.
+    static let gravity = Easing(x1: 0.6, y1: 0, x2: 0.9, y2: 0.6)
+
+    func callAsFunction(_ x: Double) -> Double {
+        func bezier(_ t: Double, _ a: Double, _ b: Double) -> Double {
+            3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t
+        }
+        var low = 0.0, high = 1.0
+        for _ in 0..<20 {
+            let mid = (low + high) / 2
+            if bezier(mid, x1, x2) < x {
+                low = mid
+            } else {
+                high = mid
+            }
+        }
+        return bezier((low + high) / 2, y1, y2)
+    }
+}
+
+// MARK: - Outlines
+
+private func outline(_ points: [(Double, Double)]) -> Outline {
+    points.map { CGPoint(x: $0.0, y: $0.1) }
+}
+
+private func scaled(_ shape: Outline, _ sx: Double, _ sy: Double) -> Outline {
+    shape.map { CGPoint(x: $0.x * sx, y: $0.y * sy) }
+}
+
+/// Tilted sideways, as a share of his height: positive leans right.
+private func leaning(_ shape: Outline, _ k: Double) -> Outline {
+    shape.map { CGPoint(x: $0.x - $0.y * k, y: $0.y) }
+}
+
+/// The lump: Barry at rest, low and a little lumpy, from the sketch.
+private let lump = outline([(0, 0.3), (6, 0.1), (11, -0.4), (13.8, -2.5), (14.2, -6), (13, -9.4), (9, -10.8), (4, -11.2), (-1, -11.5), (-6, -11.3), (-10.5, -10.6), (-13.6, -8.6), (-14.4, -5), (-13.2, -1.6), (-10, 0), (-5, 0.4)])
+/// Perked up: a little ghost, a dome on top and the jelly spreading out
+/// where he sits.
+private let tall = outline([(0, 0.2), (5.5, 0.3), (10.4, 0.1), (10.6, -1.5), (8, -4.6), (7.6, -10), (7.3, -15), (4.6, -19), (0, -20.3), (-5, -19.3), (-7.8, -15.5), (-8, -10), (-8.4, -5), (-10.4, -2.6), (-11.6, -0.6), (-6, 0.4)])
+/// On his back: lopsided, most of him bulging up on the left.
+private let heavyLeft = outline([(0, 0.3), (6, 0.2), (11, -0.2), (13.6, -1.8), (14, -4.2), (12.4, -6.6), (8.6, -8), (3.8, -9.4), (-1, -11.4), (-5.6, -12.8), (-10.2, -12.6), (-13.4, -10.4), (-14.6, -6.6), (-13.6, -2.6), (-10.4, -0.2), (-5, 0.4)])
+/// The mirror, taken point by point the other way round so the outline keeps
+/// running clockwise and one side flows into the other.
+private let heavyRight = heavyLeft.indices.map { i in
+    let p = heavyLeft[(16 - i) % 16]
+    return CGPoint(x: -p.x, y: p.y)
+}
+
+private let breathing = scaled(lump, 1.02, 0.94)
+private let squash = scaled(lump, 1.12, 0.8)
+private let long = scaled(lump, 1.22, 0.72)
+private let yawnUp = scaled(lump, 0.86, 1.28)
+private let hopUp = scaled(lump, 0.9, 1.15)
+private let crouch = scaled(lump, 1.18, 0.7)
+private let launch = scaled(lump, 0.82, 1.3)
+private let apex = scaled(lump, 0.95, 1.05)
+private let falling = scaled(lump, 0.85, 1.2)
+// As wide as his item lets him: 36 points.
+private let landed = scaled(lump, 1.22, 0.62)
+private let rebound = scaled(lump, 0.92, 1.1)
+private let settled = scaled(lump, 1.04, 0.96)
+private let overshoot = tall.map { CGPoint(x: $0.x * ($0.y < -3 ? 0.9 : 1), y: $0.y * 1.08) }
+/// Sad: spread out flat, the top sagging in the middle.
+private let puddle = lump.map { p in
+    CGPoint(x: p.x * 1.16, y: p.y * 0.72 + (abs(p.x) < 8 ? 0.8 * (1 - abs(p.x) / 8) : 0))
+}
+/// Turning over he narrows a little, so on his end he fits under the top of
+/// the menu bar.
+private let turning = scaled(lump, 0.78, 1.05)
+/// The lump upside down around its middle, the points starting from its top
+/// so this one also starts at the middle of the ground.
+private let flipped = lump.indices.map { i in
+    let p = lump[(i + 8) % 16]
+    return CGPoint(x: -p.x, y: -11.5 - p.y)
+}
+
+/// Where turns go round: his middle.
+private let turnCentre = -5.75
+
+// MARK: - Loops and moves
+
+extension Loop {
+    var script: Script {
+        switch self {
+        case .asleep:
+            Script(4, [Frame(lump, .closed), Frame(breathing, .closed), Frame(lump, .closed)], [0, 0.5, 1])
+        case .back:
+            Script(30, [
+                Frame(heavyLeft, .back, look: CGVector(dx: -3, dy: 0)),
+                Frame(scaled(heavyLeft, 1.02, 0.95), .back, look: CGVector(dx: -3, dy: 0)),
+                Frame(heavyLeft, .back, look: CGVector(dx: -3, dy: 0)),
+                Frame(heavyRight, .back, look: CGVector(dx: 3, dy: 0)),
+                Frame(scaled(heavyRight, 1.02, 0.95), .back, look: CGVector(dx: 3, dy: 0)),
+                Frame(heavyRight, .back, look: CGVector(dx: 3, dy: 0)),
+                Frame(heavyLeft, .back, look: CGVector(dx: -3, dy: 0)),
+            ], [0, 0.2, 0.4, 0.5, 0.7, 0.9, 1])
+        case .resting:
+            Script(3.4, [Frame(lump, .relax), Frame(breathing, .relax), Frame(lump, .relax)], [0, 0.5, 1])
+        case .awake:
+            Script(3.4, [Frame(lump, .round), Frame(breathing, .round), Frame(lump, .round)], [0, 0.5, 1])
+        case .flustered:
+            Script(1.2, [
+                Frame(lump, .wide, drop: true), Frame(leaning(lump, 0.07), .wide, drop: true),
+                Frame(leaning(lump, -0.07), .wide, drop: true), Frame(leaning(lump, 0.05), .wide, drop: true),
+                Frame(lump, .wide, drop: true),
+            ], [0, 0.2, 0.45, 0.7, 1])
+        case .droopy:
+            Script(4, [Frame(puddle, .relax, look: CGVector(dx: 0, dy: 0.6)), Frame(scaled(puddle, 1.02, 0.94), .relax, look: CGVector(dx: 0, dy: 0.6)), Frame(puddle, .relax, look: CGVector(dx: 0, dy: 0.6))], [0, 0.5, 1])
+        }
+    }
+
+    /// Whether his eyes may follow the pointer in this loop.
+    var watches: Bool {
+        self == .awake || self == .resting
+    }
+}
+
+extension Move {
+    var script: Script {
+        switch self {
+        case .wake:
+            // A stretch and a yawn, then groggy: heavy eyes, nodding off for
+            // a moment, a slow blink, and only then awake, with a little shake.
+            Script(7, [
+                Frame(lump, .closed), Frame(lump, .closed), Frame(long, .squeeze), Frame(long, .squeeze),
+                Frame(yawnUp, .squeeze, mouth: true), Frame(yawnUp, .squeeze, mouth: true),
+                Frame(breathing, .relax), Frame(lump, .closed), Frame(lump, .relax), Frame(lump, .closed),
+                Frame(lump, .round), Frame(leaning(lump, 0.05), .round), Frame(leaning(lump, -0.04), .round), Frame(lump, .round),
+            ], [0, 0.08, 0.18, 0.27, 0.36, 0.45, 0.54, 0.62, 0.7, 0.77, 0.83, 0.88, 0.93, 1])
+        case .fallAsleep:
+            Script(3, [
+                Frame(lump, .round), Frame(yawnUp, .squeeze, mouth: true), Frame(yawnUp, .squeeze, mouth: true),
+                Frame(lump, .relax), Frame(lump, .closed),
+            ], [0, 0.2, 0.5, 0.75, 1])
+        case .oneEye:
+            Script(4, [
+                Frame(lump, .closed), Frame(lump, .closed), Frame(lump, .closed, .round),
+                Frame(lump, .closed, .round, look: CGVector(dx: 2.2, dy: 0.6)), Frame(lump, .closed, .round, look: CGVector(dx: 2.2, dy: 0.6)),
+                Frame(lump, .closed), Frame(lump, .closed),
+            ], [0, 0.25, 0.32, 0.45, 0.7, 0.78, 1])
+        case .rollOver:
+            // A half turn: his upside-down eyes come round as his normal
+            // sleeping ones, and he ends as the lump, the right way up.
+            Script(2.6, [
+                Frame(heavyLeft, .back, look: CGVector(dx: -3, dy: 0)), Frame(flipped, .back),
+                Frame(turning, .back, up: 5.5, turn: 90), Frame(turning, .back, up: 4, turn: 140),
+                Frame(flipped, .back, turn: 180),
+            ], [0, 0.3, 0.55, 0.75, 1])
+        case .rollBack:
+            Move.rollOver.script.reversed
+        case .glanceLeft:
+            glance(-1)
+        case .glanceRight:
+            glance(1)
+        case .perk:
+            Script(3.4, [
+                Frame(lump, .round), Frame(squash, .round), Frame(overshoot, .happy), Frame(tall, .happy),
+                Frame(leaning(tall, 0.12), .happy), Frame(leaning(tall, -0.09), .happy), Frame(tall, .happy),
+                Frame(tall, .happy), Frame(squash, .round), Frame(lump, .round),
+            ], [0, 0.1, 0.28, 0.38, 0.47, 0.56, 0.64, 0.8, 0.9, 1])
+        case .jump:
+            // Weight: a slow, deep crouch, a quick take-off, a hang at the top,
+            // a fall that speeds up and a heavy landing that squashes him wide.
+            Script(2, [
+                Frame(lump, .round), Frame(crouch, .round), Frame(launch, .happy, up: 3), Frame(hopUp, .happy, up: 5),
+                Frame(apex, .happy, up: 5.2), Frame(falling, .happy, up: 1.5), Frame(landed, .squeeze),
+                Frame(rebound, .round), Frame(settled, .round), Frame(lump, .round),
+            ], [0, 0.2, 0.3, 0.4, 0.48, 0.6, 0.64, 0.74, 0.84, 1], easings: [.inOut, .out, .out, .inOut, .gravity, .out, .inOut, .inOut, .inOut])
+        case .backflip:
+            // Higher than the jump and quicker off the ground. In the air he
+            // keeps his sitting shape while his face rolls up over his back
+            // and comes in again from below; he stretches on the way down and
+            // hits the ground. Once round, the roll stays at 1: going back to
+            // 0 would roll his face over a second time.
+            Script(2, [
+                Frame(lump, .round), Frame(crouch, .round), Frame(launch, .round, up: 3),
+                Frame(lump, .round, up: 6.5, roll: 0.2), Frame(lump, .round, up: 7, roll: 0.5),
+                Frame(lump, .round, up: 6, roll: 0.8), Frame(falling, .round, up: 2, roll: 1),
+                Frame(landed, .squeeze, roll: 1), Frame(rebound, .round, roll: 1), Frame(settled, .round, roll: 1),
+                Frame(lump, .round, roll: 1),
+            ], [0, 0.15, 0.22, 0.3, 0.4, 0.5, 0.6, 0.64, 0.74, 0.84, 1],
+            easings: [.inOut, .out, .out, .inOut, .inOut, .gravity, .out, .inOut, .inOut, .inOut])
+        case .yawn:
+            Script(3, [
+                Frame(lump, .round), Frame(yawnUp, .squeeze, mouth: true), Frame(yawnUp, .squeeze, mouth: true),
+                Frame(lump, .relax), Frame(lump, .round),
+            ], [0, 0.2, 0.55, 0.75, 1])
+        case .bothered:
+            Script(1.6, [
+                Frame(lump, .round), Frame(tall, .happy), Frame(leaning(tall, 0.12), .happy),
+                Frame(leaning(tall, -0.1), .happy), Frame(leaning(tall, 0.06), .happy), Frame(tall, .happy), Frame(lump, .round),
+            ], [0, 0.15, 0.32, 0.5, 0.66, 0.82, 1])
+        }
+    }
+}
+
+/// A quick look aside, leaning that way a little: `side` -1 left, 1 right.
+private func glance(_ side: Double) -> Script {
+    let aside = Frame(leaning(lump, 0.06 * side), .round, look: CGVector(dx: 3 * side, dy: 0.4))
+    return Script(2.4, [Frame(lump, .relax), aside, aside, Frame(lump, .round), Frame(lump, .round)], [0, 0.12, 0.55, 0.7, 1])
+}
+
+// MARK: - Paths
+
+/// The paths Core Animation plays for one moment: his body, and the mask
+/// that cuts his eyes, mouth and sweat drop out of it.
+struct Shapes {
+    var body: CGPath
+    var mask: CGPath
+}
+
+/// `script` as a series of shapes, `rate` a second, to be played in order.
+/// `gaze` moves his eyes on top of the script's own looking.
+func shapes(_ script: Script, rate: Double = 30, gaze: CGVector = .zero, in size: CGSize) -> [Shapes] {
+    let count = max(2, Int((script.duration * rate).rounded()) + 1)
+    return (0..<count).map { k in
+        let u = Double(k) / Double(count - 1)
+        return shapes(at(script, u), gaze: gaze, in: size)
+    }
+}
+
+/// The pose `u` of the way (0 to 1) through `script`. Outlines, looking,
+/// lifting and turning glide from pose to pose; eyes, mouth and drop change
+/// at each key pose.
+func at(_ script: Script, _ u: Double) -> Frame {
+    let times = script.times
+    var i = 0
+    while i < times.count - 2, u > times[i + 1] {
+        i += 1
+    }
+    let span = times[i + 1] - times[i]
+    let e = script.easings[i](span > 0 ? min(max((u - times[i]) / span, 0), 1) : 1)
+    let a = script.frames[i], b = script.frames[i + 1]
+    func mix(_ x: Double, _ y: Double) -> Double { x + (y - x) * e }
+    var frame = u >= 1 ? b : a
+    frame.outline = zip(a.outline, b.outline).map { CGPoint(x: mix($0.x, $1.x), y: mix($0.y, $1.y)) }
+    frame.look = CGVector(dx: mix(a.look.dx, b.look.dx), dy: mix(a.look.dy, b.look.dy))
+    frame.up = mix(a.up, b.up)
+    frame.turn = mix(a.turn, b.turn)
+    frame.roll = mix(a.roll, b.roll)
+    return frame
+}
+
+/// The body and mask paths of `frame`, in a view `size` with y down: his
+/// middle at the centre, the ground a point above the bottom.
+func shapes(_ frame: Frame, gaze: CGVector = .zero, in size: CGSize) -> Shapes {
+    let ground = size.height - 1
+    let centre = size.width / 2
+    let angle = frame.turn * .pi / 180
+    // Turn around his middle, lift, then place him in the view.
+    func place(_ p: CGPoint) -> CGPoint {
+        let y = p.y - turnCentre
+        let x = p.x * cos(angle) - y * sin(angle)
+        let turned = turnCentre + p.x * sin(angle) + y * cos(angle)
+        return CGPoint(x: centre + x, y: ground + turned - frame.up)
+    }
+    let body = smooth(frame.outline.map(place))
+    let top = frame.outline.map(\.y).min() ?? 0
+    let eyes = CGPoint(x: frame.look.dx + gaze.dx, y: top * 0.52 + frame.look.dy + gaze.dy + faceRoll(frame.roll))
+    let mask = CGMutablePath()
+    mask.addRect(CGRect(x: -100, y: -100, width: 300, height: 300))
+    let turnAndPlace = { (offset: CGPoint) -> CGAffineTransform in
+        let at = place(CGPoint(x: eyes.x + offset.x, y: eyes.y + offset.y))
+        return CGAffineTransform(translationX: at.x, y: at.y).rotated(by: angle)
+    }
+    mask.addPath(eye(frame.left, mirrored: false), transform: turnAndPlace(CGPoint(x: -3.8, y: 0)))
+    mask.addPath(eye(frame.right, mirrored: true), transform: turnAndPlace(CGPoint(x: 3.8, y: 0)))
+    if frame.mouth {
+        mask.addEllipse(in: CGRect(x: -1.4, y: 1.5, width: 2.8, height: 3.4), transform: turnAndPlace(.zero))
+    }
+    if frame.drop {
+        let drop = CGMutablePath()
+        drop.move(to: CGPoint(x: 9.6, y: -3.6))
+        drop.addQuadCurve(to: CGPoint(x: 9.6, y: 0.7), control: CGPoint(x: 7.6, y: -0.5))
+        drop.addQuadCurve(to: CGPoint(x: 9.6, y: -3.6), control: CGPoint(x: 11.6, y: -0.5))
+        mask.addPath(drop, transform: turnAndPlace(.zero))
+    }
+    return Shapes(body: body, mask: mask)
+}
+
+/// One eye, centred on 0, as a filled path; lines are outlined so the mask
+/// cuts them out like the round eye.
+private func eye(_ eye: Eye, mirrored: Bool) -> CGPath {
+    func line(_ width: Double, _ draw: (CGMutablePath) -> Void) -> CGPath {
+        let path = CGMutablePath()
+        draw(path)
+        return path.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 10).normalized()
+    }
+    switch eye {
+    case .round:
+        return CGPath(ellipseIn: CGRect(x: -2.15, y: -2.15, width: 4.3, height: 4.3), transform: nil)
+    case .relax:
+        return line(1.5) {
+            $0.move(to: CGPoint(x: -2.2, y: -0.7))
+            $0.addQuadCurve(to: CGPoint(x: 2.2, y: -0.7), control: CGPoint(x: 0, y: 2.4))
+        }
+    case .happy:
+        return line(1.6) {
+            $0.move(to: CGPoint(x: -1.9, y: 1.1))
+            $0.addQuadCurve(to: CGPoint(x: 1.9, y: 1.1), control: CGPoint(x: 0, y: -2.9))
+        }
+    case .closed:
+        return line(1.5) {
+            $0.move(to: CGPoint(x: -2, y: 0))
+            $0.addQuadCurve(to: CGPoint(x: 2, y: 0), control: CGPoint(x: 0, y: 0.9))
+        }
+    case .back:
+        return line(1.5) {
+            $0.move(to: CGPoint(x: -2, y: 0))
+            $0.addQuadCurve(to: CGPoint(x: 2, y: 0), control: CGPoint(x: 0, y: -0.9))
+        }
+    case .squeeze:
+        let side = mirrored ? -1.0 : 1.0
+        return line(1.5) {
+            $0.move(to: CGPoint(x: -1.3 * side, y: -1.4))
+            $0.addLine(to: CGPoint(x: 1.3 * side, y: 0))
+            $0.addLine(to: CGPoint(x: -1.3 * side, y: 1.4))
+        }
+    case .wide:
+        // The pupil sits inside the hole, so with the even-odd rule it stays
+        // part of him.
+        let path = CGMutablePath()
+        path.addEllipse(in: CGRect(x: -2.6, y: -2.6, width: 5.2, height: 5.2))
+        path.addEllipse(in: CGRect(x: -0.9, y: -0.9, width: 1.8, height: 1.8))
+        return path
+    }
+}
+
+/// A smooth closed curve through `points` (Catmull-Rom).
+private func smooth(_ points: [CGPoint]) -> CGPath {
+    let path = CGMutablePath()
+    let count = points.count
+    func at(_ i: Int) -> CGPoint { points[(i + count) % count] }
+    path.move(to: points[0])
+    for i in 0..<count {
+        let p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2)
+        path.addCurve(
+            to: p2,
+            control1: CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6),
+            control2: CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6)
+        )
+    }
+    path.closeSubpath()
+    return path
+}
