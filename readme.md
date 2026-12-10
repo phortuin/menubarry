@@ -25,6 +25,14 @@ $ cp -R build/Build/Products/Release/Menubarry.app /Applications/
 
 Run the tests with `xcodebuild test -scheme Menubarry -derivedDataPath build/tests`.
 
+## Todo
+
+- [ ] Rolling over (from on his back to his normal sleep): the turn looks wrong
+- [ ] On his back: his eyes are too small
+- [ ] Rolling his eyes on hover: the movement is off
+- [ ] Check how he looks on an external, non-Retina screen with a shorter menu bar
+- [ ] An app icon of Barry
+
 ## License
 
 [MIT](license)
