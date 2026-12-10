@@ -40,15 +40,27 @@ final class BarryView: NSView {
 
     override func layout() {
         super.layout()
-        let frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height)
+        // His item is 22 points tall, the menu bar usually more. He spans the
+        // bar's whole height, so at rest he sits in its middle and his tall
+        // moves can rise above the item.
+        var frame = bounds
+        if let window {
+            let inWindow = convert(bounds, to: nil)
+            frame = CGRect(x: 0, y: -inWindow.minY, width: bounds.width, height: window.frame.height)
+        }
         guard body.frame != frame else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         body.frame = frame
         mask.frame = body.bounds
         CATransaction.commit()
+        // Moves asked for before he had a size, like his hello, play now.
         if !isMoving {
-            startLoop()
+            if queue.isEmpty {
+                startLoop()
+            } else {
+                next()
+            }
         }
     }
 
@@ -62,6 +74,26 @@ final class BarryView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         viewDidChangeEffectiveAppearance()
+        // Nothing between him and the menu bar may cut off what he draws
+        // above or below his item.
+        var view: NSView? = self
+        while let current = view {
+            current.wantsLayer = true
+            current.layer?.masksToBounds = false
+            view = current.superview
+        }
+        // A bar of another height, on another screen, means another fit.
+        NotificationCenter.default.removeObserver(self)
+        if let window {
+            for name in [NSWindow.didChangeScreenNotification, NSWindow.didResizeNotification] {
+                NotificationCenter.default.addObserver(self, selector: #selector(windowChanged), name: name, object: window)
+            }
+        }
+        needsLayout = true
+    }
+
+    @objc private func windowChanged() {
+        needsLayout = true
     }
 
     /// Plays `moves` after any still waiting, then his loop.

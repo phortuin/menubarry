@@ -11,12 +11,14 @@ enum Move: String {
     case glanceLeft, glanceRight, perk, jump, backflip, yawn, bothered
     /// Brrrr: a shiver, when you click him again while he's still reacting.
     case shake
+    /// A jump, straight into a backflip, straight into perking up.
+    case combo
 
     /// Whether this is him reacting to you, which another click interrupts
     /// with a shake.
     var isReaction: Bool {
         switch self {
-        case .jump, .perk, .backflip, .bothered, .shake: true
+        case .jump, .perk, .backflip, .bothered, .shake, .combo: true
         default: false
         }
     }
@@ -200,7 +202,7 @@ struct Life {
 
     private func pickMove(_ part: PartOfDay, _ dice: () -> Double) -> Move {
         let yawn = part == .morning ? 1.0 : part == .afternoon ? 2.0 : 4.0
-        let choices: [(Move, Double)] = [(.perk, 3), (.jump, 2.5), (.backflip, 1), (.yawn, yawn), (.glanceLeft, 0.75), (.glanceRight, 0.75)]
+        let choices: [(Move, Double)] = [(.perk, 3), (.jump, 2.5), (.backflip, 1), (.combo, 0.5), (.yawn, yawn), (.glanceLeft, 0.75), (.glanceRight, 0.75)]
         var roll = dice() * choices.map(\.1).reduce(0, +)
         for (move, weight) in choices {
             roll -= weight

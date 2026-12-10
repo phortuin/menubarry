@@ -53,6 +53,8 @@ final class MenuBar: NSObject {
         mac.sample()
         startTicking()
         view.settle(in: life.loop)
+        // Hello: the combo when he starts.
+        view.play([.combo])
         updateGaze()
     }
 

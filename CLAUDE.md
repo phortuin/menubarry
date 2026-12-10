@@ -16,8 +16,9 @@ is generated and not in git. Signed to run locally (no Apple ID).
   eyes, a sweat drop at his temple) and **droopy** (low battery: spread out).
 - **Moves**, once and back to his loop: **waking up**, **falling asleep**,
   **one eye open**, **rolling over** (from on his back to asleep) and
-  **rolling back**, **glance**, **perking up** (stretched up as the little
-  ghost, ^^ eyes), **jump**, **backflip** (his face rolls over his back),
+  **rolling back**, **glance**, **perking up** (stretched up, taller and
+  narrower, ^^ eyes), **jump**, **backflip** (his face rolls over his back),
+  **the combo** (a jump, straight into a backflip, straight into perking up),
   **yawn**, **bothered** (a happy wiggle) and **brrrr** (a third click while
   he's still reacting; the second is another reaction: waves shudder
   through him).
@@ -26,7 +27,7 @@ is generated and not in git. Signed to run locally (no Apple ID).
   following the pointer more, like a dog that's been petted.
 - **Incidents**: things on the Mac that catch his eye: switching apps, and
   starting to type after a pause.
-- **The lump**: his outline at rest. **The little ghost**: perked up.
+- **The lump**: his outline at rest.
 
 ## Rules
 
@@ -37,6 +38,9 @@ is generated and not in git. Signed to run locally (no Apple ID).
 - He draws in the menu bar's text colour, with his eyes, mouth and drop cut
   out of him, so he follows a light or dark menu bar.
 - His item is as wide as his widest pose, so the icons beside him never shift.
+- At rest his bottom lines up with the other icons' in the menu bar. His
+  tall moves rise above his 22-point item into the bar's spare height, and on
+  a short bar they're squeezed toward his ground just enough to fit.
 - He's checked at 1×: on a non-Retina screen a point is one pixel, so no line
   thinner than 1.5 points and no eye smaller than about 4.
 - Every outline has the same 16 points in the same order, so poses can flow

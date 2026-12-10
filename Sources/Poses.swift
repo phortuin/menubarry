@@ -119,9 +119,6 @@ private func leaning(_ shape: Outline, _ k: Double) -> Outline {
 
 /// The lump: Barry at rest, low and a little lumpy, from the sketch.
 private let lump = outline([(0, 0.3), (6, 0.1), (11, -0.4), (13.8, -2.5), (14.2, -6), (13, -9.4), (9, -10.8), (4, -11.2), (-1, -11.5), (-6, -11.3), (-10.5, -10.6), (-13.6, -8.6), (-14.4, -5), (-13.2, -1.6), (-10, 0), (-5, 0.4)])
-/// Perked up: a little ghost, a dome on top and the jelly spreading out
-/// where he sits.
-private let tall = outline([(0, 0.2), (5.5, 0.3), (10.4, 0.1), (10.6, -1.5), (8, -4.6), (7.6, -10), (7.3, -15), (4.6, -19), (0, -20.3), (-5, -19.3), (-7.8, -15.5), (-8, -10), (-8.4, -5), (-10.4, -2.6), (-11.6, -0.6), (-6, 0.4)])
 /// On his back: lopsided, most of him bulging up on the left.
 private let heavyLeft = outline([(0, 0.3), (6, 0.2), (11, -0.2), (13.6, -1.8), (14, -4.2), (12.4, -6.6), (8.6, -8), (3.8, -9.4), (-1, -11.4), (-5.6, -12.8), (-10.2, -12.6), (-13.4, -10.4), (-14.6, -6.6), (-13.6, -2.6), (-10.4, -0.2), (-5, 0.4)])
 /// The mirror, taken point by point the other way round so the outline keeps
@@ -131,6 +128,8 @@ private let heavyRight = heavyLeft.indices.map { i in
     return CGPoint(x: -p.x, y: p.y)
 }
 
+/// Perked up: the lump stretched, taller and narrower, still his rounded self.
+private let tall = scaled(lump, 0.62, 1.66)
 private let breathing = scaled(lump, 1.02, 0.94)
 private let squash = scaled(lump, 1.12, 0.8)
 private let long = scaled(lump, 1.22, 0.72)
@@ -272,6 +271,11 @@ extension Move {
             ], [0, 0.2, 0.55, 0.75, 1])
         case .shake:
             shudder
+        case .combo:
+            // The jump up to its landing, which serves as the backflip's
+            // crouch; the backflip up to its landing, which serves as the
+            // stretch's squash; then perking up.
+            chain([(Move.jump.script, 0...6), (Move.backflip.script, 2...7), (Move.perk.script, 2...9)])
         case .bothered:
             Script(1.6, [
                 Frame(lump, .round), Frame(tall, .happy), Frame(leaning(tall, 0.12), .happy),
@@ -279,6 +283,35 @@ extension Move {
             ], [0, 0.15, 0.32, 0.5, 0.66, 0.82, 1])
         }
     }
+}
+
+/// Pieces of scripts played back to back as one: each from one key pose to
+/// another, at its own pace, joined by a quick step. After a piece ending
+/// with his face rolled round (1, the same as 0), later poses keep it at 1,
+/// so going back to 0 doesn't roll his face over a second time.
+private func chain(_ pieces: [(Script, ClosedRange<Int>)]) -> Script {
+    var frames: [Frame] = []
+    var moments: [Double] = []
+    var easings: [Easing] = []
+    var clock = 0.0
+    var rolled = false
+    for (script, range) in pieces {
+        for i in range {
+            var frame = script.frames[i]
+            if rolled {
+                frame.roll = 1
+            }
+            if !frames.isEmpty {
+                let joining = i == range.lowerBound
+                clock += joining ? 0.08 : (script.times[i] - script.times[i - 1]) * script.duration
+                easings.append(joining ? .out : script.easings[i - 1])
+            }
+            frames.append(frame)
+            moments.append(clock)
+        }
+        rolled = rolled || frames.last?.roll == 1
+    }
+    return Script(clock, frames, moments.map { $0 / clock }, easings: easings)
 }
 
 /// Brrrr: waves run through him from side to side while he sways, deep
@@ -357,10 +390,15 @@ func at(_ script: Script, _ u: Double) -> Frame {
     return frame
 }
 
-/// The body and mask paths of `frame`, in a view `size` with y down: his
-/// middle at the centre, the ground a point above the bottom.
+/// The body and mask paths of `frame`, in a space `size` with y down, the
+/// height of the whole menu bar: at rest his bottom lines up with the other
+/// icons'. A pose that would rise past the top of the bar is
+/// squeezed toward his ground just enough to fit, so a short bar gets
+/// squatter moves rather than clipped ones.
 func shapes(_ frame: Frame, gaze: CGVector = .zero, in size: CGSize) -> Shapes {
-    let ground = size.height - 1
+    // Centred, then lowered by 2 points: the lump is shorter than other
+    // icons, so centred his bottom sits above theirs.
+    let ground = size.height / 2 - turnCentre + 2
     let centre = size.width / 2
     let angle = frame.turn * .pi / 180
     // Turn around his middle, lift, then place him in the view.
@@ -370,9 +408,14 @@ func shapes(_ frame: Frame, gaze: CGVector = .zero, in size: CGSize) -> Shapes {
         let turned = turnCentre + p.x * sin(angle) + y * cos(angle)
         return CGPoint(x: centre + x, y: ground + turned - frame.up)
     }
-    let body = smooth(frame.outline.map(place))
-    let top = frame.outline.map(\.y).min() ?? 0
-    let eyes = CGPoint(x: frame.look.dx + gaze.dx, y: top * 0.52 + frame.look.dy + gaze.dy + faceRoll(frame.roll))
+    let placed = frame.outline.map(place)
+    // Half a point clear of the top of the bar.
+    let top = placed.map(\.y).min() ?? 0
+    let fit = top < 0.5 ? (ground - 0.5) / (ground - top) : 1
+    var squeeze = CGAffineTransform(translationX: 0, y: ground).scaledBy(x: 1, y: fit).translatedBy(x: 0, y: -ground)
+    let body = smooth(placed.map { $0.applying(squeeze) })
+    let outlineTop = frame.outline.map(\.y).min() ?? 0
+    let eyes = CGPoint(x: frame.look.dx + gaze.dx, y: outlineTop * 0.52 + frame.look.dy + gaze.dy + faceRoll(frame.roll))
     let mask = CGMutablePath()
     mask.addRect(CGRect(x: -100, y: -100, width: 300, height: 300))
     let turnAndPlace = { (offset: CGPoint) -> CGAffineTransform in
@@ -391,7 +434,7 @@ func shapes(_ frame: Frame, gaze: CGVector = .zero, in size: CGSize) -> Shapes {
         drop.addQuadCurve(to: CGPoint(x: 9.6, y: -3.6), control: CGPoint(x: 11.6, y: -0.5))
         mask.addPath(drop, transform: turnAndPlace(.zero))
     }
-    return Shapes(body: body, mask: mask)
+    return Shapes(body: body, mask: mask.copy(using: &squeeze) ?? mask)
 }
 
 /// One eye, centred on 0, as a filled path; lines are outlined so the mask

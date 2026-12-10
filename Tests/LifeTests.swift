@@ -28,9 +28,9 @@ struct LifeTests {
     }
 
     @Test func onlyHisReactionsToYouCanBeInterruptedWithAShake() {
-        let reactions = [Move.jump, .perk, .backflip, .bothered, .shake].filter(\.isReaction)
+        let reactions = [Move.jump, .perk, .backflip, .bothered, .shake, .combo].filter(\.isReaction)
         let others = [Move.wake, .fallAsleep, .oneEye, .rollOver, .rollBack, .glanceLeft, .glanceRight, .yawn].filter(\.isReaction)
-        #expect(reactions.count == 5)
+        #expect(reactions.count == 6)
         #expect(others.isEmpty)
     }
 
