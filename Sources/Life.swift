@@ -1,18 +1,20 @@
 import Foundation
 
 /// What Barry is while nothing happens; it plays on repeat.
-enum Loop: String {
+enum Loop: String, CaseIterable {
     case asleep, back, resting, awake, flustered, droopy
 }
 
 /// Something Barry does once, after which he goes back to his loop.
-enum Move: String {
+enum Move: String, CaseIterable {
     case wake, fallAsleep, oneEye, rollOver, rollBack
     case glanceLeft, glanceRight, perk, jump, backflip, yawn, bothered
     /// Brrrr: a shiver, when you click him again while he's still reacting.
     case shake
     /// A jump, straight into a backflip, straight into perking up.
     case combo
+    /// He turns into one to three shapes, rolled anew each time, and back.
+    case shaping
 
     /// Whether this is him reacting to you, which another click interrupts
     /// with a shake.
@@ -41,13 +43,19 @@ struct Life {
     private(set) var loop = Loop.awake
     private(set) var loopEnds: Date
     private(set) var nextMove: Date
+    /// He shapes every few minutes while he's awake or resting, on a clock
+    /// of its own, apart from his other moves.
+    private(set) var nextShaping: Date
     /// After you bother him he's lively until then: awake, quicker to move.
     private(set) var livelyUntil: Date?
     private var away = false
+    /// His reaction to the last click, which the next one won't repeat.
+    private var lastClick: Move?
 
     init(at now: Date) {
         loopEnds = now.addingTimeInterval(3 * 60)
         nextMove = now.addingTimeInterval(60)
+        nextShaping = now.addingTimeInterval(60 * Self.shapingEvery.lowerBound)
     }
 
     func isLively(at now: Date) -> Bool {
@@ -69,6 +77,7 @@ struct Life {
             loop = .awake
             loopEnds = now.addingTimeInterval(awakeFor(part, dice))
             nextMove = now.addingTimeInterval(moveIn(now, dice))
+            nextShaping = now.addingTimeInterval(minutes(Self.shapingEvery, dice))
             return [.wake]
         }
         if let moves = reactToMac(mac, at: now, part: part, dice: dice) {
@@ -76,6 +85,15 @@ struct Life {
         }
         if now >= loopEnds {
             return endLoop(at: now, part: part, dice: dice)
+        }
+        if loop == .awake || loop == .resting {
+            if now >= nextShaping {
+                nextShaping = now.addingTimeInterval(minutes(Self.shapingEvery, dice))
+                return [.shaping]
+            }
+        } else {
+            // Asleep, he doesn't shape, and on waking he doesn't owe one.
+            nextShaping = max(nextShaping, now.addingTimeInterval(60))
         }
         guard now >= nextMove else { return [] }
         nextMove = now.addingTimeInterval(moveIn(now, dice))
@@ -102,11 +120,29 @@ struct Life {
     }
 
     /// A click on him: a jump, perking up, or now and then a backflip,
-    /// waking him if he sleeps.
+    /// waking him if he's on his back. Asleep, he only opens one eye and
+    /// sleeps on.
     mutating func click(at now: Date, dice: () -> Double) -> [Move] {
+        if loop == .asleep {
+            return [.oneEye]
+        }
         let moves = bother(at: now, dice: dice)
-        let roll = dice()
-        return moves + [roll < 0.4 ? .jump : roll < 0.8 ? .perk : .backflip]
+        // Never the same reaction twice in a row.
+        let choices = [(Move.jump, 0.4), (.perk, 0.4), (.backflip, 0.2)].filter { $0.0 != lastClick }
+        var roll = dice() * choices.map(\.1).reduce(0, +)
+        let reaction = choices.first { roll -= $0.1; return roll < 0 }?.0 ?? choices.last!.0
+        lastClick = reaction
+        return moves + [reaction]
+    }
+
+    /// A click while he has one eye open: he wakes up drowsy, resting
+    /// rather than awake, and not lively.
+    mutating func clickWhileOneEyeOpen(at now: Date, dice: () -> Double) -> [Move] {
+        away = false
+        loop = .resting
+        loopEnds = now.addingTimeInterval(minutes(3...8, dice))
+        nextMove = now.addingTimeInterval(moveIn(now, dice))
+        return [.wake]
     }
 
     /// A click while he's still reacting to you, `count` the clicks so far
@@ -115,6 +151,15 @@ struct Life {
     mutating func clickWhileReacting(at now: Date, count: Int, dice: () -> Double) -> [Move] {
         let moves = click(at: now, dice: dice)
         return count >= 2 ? [.shake] : moves
+    }
+
+    /// Puts him in `loop` for a few minutes, from the debug menu. A busy Mac
+    /// or a low battery still has its say on the next tick, so flustered and
+    /// droopy only last until then unless the Mac agrees.
+    mutating func enter(_ loop: Loop, at now: Date, dice: () -> Double) {
+        self.loop = loop
+        loopEnds = now.addingTimeInterval(minutes(3...8, dice))
+        nextMove = now.addingTimeInterval(moveIn(now, dice))
     }
 
     /// You switched apps: now and then he glances toward the app's menus.
@@ -228,6 +273,8 @@ struct Life {
 
     /// How long he stays lively after you bother him.
     static let lively: TimeInterval = 90
+    /// Minutes between his shapings.
+    static let shapingEvery: ClosedRange<Double> = 2...4
 }
 
 /// How the time of day weighs on him: lively in the morning, yawning more in

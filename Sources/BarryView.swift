@@ -158,7 +158,9 @@ final class BarryView: NSView {
         started += 1
         let mine = started
         superview?.setAccessibilityLabel("Barry, \(move.rawValue)")
-        let frames = shapes(move.script, in: body.bounds.size)
+        // Built once per play: shaping rolls a new shape each time.
+        let script = move.script
+        let frames = shapes(script, in: body.bounds.size)
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             MainActor.assumeIsolated {
@@ -166,7 +168,7 @@ final class BarryView: NSView {
                 self.next()
             }
         }
-        run(frames, duration: move.script.duration, repeating: false)
+        run(frames, duration: script.duration, repeating: false)
         CATransaction.commit()
     }
 

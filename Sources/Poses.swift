@@ -9,6 +9,8 @@ enum Eye: Equatable {
     case round, relax, happy, closed, squeeze, wide, back
     /// Shuddering: big, bold > <.
     case cringe
+    /// Tired but awake: the round eye with a flat lid across its top half.
+    case lidded
 }
 
 /// A key pose in a move or loop: his outline, his eyes (left, right), where
@@ -26,6 +28,8 @@ struct Frame {
     /// Moves each eye on its own, mirrored: the left eye by this, the right
     /// one by its mirror image, so they can go round in opposite directions.
     var mirrored = CGVector.zero
+    /// How far each eye sits from the middle of his face.
+    var spacing = 3.8
     var mouth = false
     var drop = false
 
@@ -155,6 +159,7 @@ private let overshoot = tall.map { CGPoint(x: $0.x * ($0.y < -3 ? 0.9 : 1), y: $
 private let puddle = lump.map { p in
     CGPoint(x: p.x * 1.16, y: p.y * 0.72 + (abs(p.x) < 8 ? 0.8 * (1 - abs(p.x) / 8) : 0))
 }
+private let droopyLook = CGVector(dx: 0, dy: 0.6)
 /// Turning over he narrows a little, so on his end he fits under the top of
 /// the menu bar.
 private let turning = scaled(lump, 0.78, 1.05)
@@ -196,7 +201,12 @@ extension Loop {
                 Frame(lump, .wide, drop: true),
             ], [0, 0.2, 0.45, 0.7, 1])
         case .droopy:
-            Script(4, [Frame(puddle, .relax, look: CGVector(dx: 0, dy: 0.6)), Frame(scaled(puddle, 1.02, 0.94), .relax, look: CGVector(dx: 0, dy: 0.6)), Frame(puddle, .relax, look: CGVector(dx: 0, dy: 0.6))], [0, 0.5, 1])
+            Script(6, [
+                Frame(puddle, .lidded, look: droopyLook), Frame(scaled(puddle, 1.02, 0.94), .lidded, look: droopyLook),
+                Frame(puddle, .lidded, look: droopyLook), Frame(puddle, .closed, look: droopyLook),
+                Frame(puddle, .lidded, look: droopyLook), Frame(scaled(puddle, 1.02, 0.94), .lidded, look: droopyLook),
+                Frame(puddle, .lidded, look: droopyLook),
+            ], [0, 0.25, 0.5, 0.56, 0.62, 0.81, 1])
         }
     }
 
@@ -281,7 +291,150 @@ extension Move {
             chain([(Move.jump.script, 0...6), (Move.backflip.script, 2...7), (perkUp, 2...(perkUp.frames.count - 1))])
         case .bothered:
             laugh
+        case .shaping:
+            rolledShaping()
         }
+    }
+}
+
+// MARK: - Shaping
+
+/// A shape he turns into: its outline, where his eyes sit in it and how far
+/// apart, the eyes he strains with while he holds it, and the pleased ones
+/// once he's back.
+struct Shaped {
+    var outline: Outline
+    var eyes: CGPoint
+    var spacing: Double
+    var holding: Eye
+    var after: Eye
+}
+
+/// A shape about his own area, rolled anew each time: a rounded circle, oval,
+/// square, diamond, triangle, pentagon or hexagon, made lopsided, perhaps
+/// bent into a bowl, an arch or a banana, or dented. Its curves stay gentle,
+/// so no outline crosses itself, and it's never taller than the bar has room
+/// for.
+func shape<R: RandomNumberGenerator>(using rng: inout R) -> Shaped {
+    func roll(_ range: ClosedRange<Double>) -> Double {
+        Double.random(in: range, using: &rng)
+    }
+    // A regular polygon's radius at angle t, with a corner at `corner`.
+    func polygon(_ sides: Double, corner: Double) -> (Double) -> Double {
+        { t in
+            let k = 2 * .pi / sides
+            let u = ((t - corner).truncatingRemainder(dividingBy: k) + k).truncatingRemainder(dividingBy: k)
+            return cos(.pi / sides) / cos(u - .pi / sides)
+        }
+    }
+    let bases: [(radius: (Double) -> Double, sx: Double, sy: Double)] = [
+        ({ _ in 1 }, 1, 1),
+        ({ _ in 1 }, 1.4, 0.72),
+        (polygon(4, corner: -.pi / 4), 1, 1),
+        (polygon(4, corner: -.pi / 2), 1.15, 0.95),
+        (polygon(3, corner: -.pi / 2), 1, 0.9),
+        (polygon(5, corner: -.pi / 2), 1, 1),
+        (polygon(6, corner: 0), 1.1, 0.9),
+    ]
+    let base = bases.randomElement(using: &rng)!
+    // Bending suits the long oval: a bowl, an arch or a banana.
+    let long = base.sx > 1.2
+    let kind = roll(0...1)
+    let bend = long
+        ? (kind < 0.35 ? roll(0.45...0.7) : kind < 0.7 ? -roll(0.45...0.7) : roll(0...0.2))
+        : (kind < 0.25 ? roll(0...0.25) : 0)
+    let dent = roll(0...1) < 0.3 ? roll(0.18...0.3) : 0
+    let dentAt = -.pi / 2 + roll(-0.8...0.8)
+    let phase2 = roll(0...2 * .pi), phase3 = roll(0...2 * .pi)
+    let wobble2 = roll(0.03...0.08), wobble3 = roll(0.02...0.06)
+    let lean = roll(-0.09...0.09)
+    let roundness = roll(0.12...0.24)
+    // His 16 points, clockwise from the middle of the ground.
+    var points: Outline = (0..<16).map { i in
+        let t = .pi / 2 - 2 * .pi * Double(i) / 16
+        var r = base.radius(t) * (1 - roundness) + 0.9 * roundness
+        r *= 1 + wobble2 * sin(2 * t + phase2) + wobble3 * sin(3 * t + phase3)
+        r *= 1 - dent * pow(max(0, cos(t - dentAt)), 3)
+        let x = r * cos(t) * base.sx
+        let y = r * sin(t) * base.sy - bend * x * x
+        return CGPoint(x: x + lean * y, y: y)
+    }
+    let k = (area(lump) / area(points)).squareRoot()
+    points = scaled(points, k, k)
+    // Taller than the bar has room for: squatter and wider, keeping his area.
+    let tall = ((points.map(\.y).max()! - points.map(\.y).min()!) / 18.5)
+    if tall > 1 {
+        points = scaled(points, tall, 1 / tall)
+    }
+    let ground = points.map(\.y).max()!
+    let middle = (points.map(\.x).min()! + points.map(\.x).max()!) / 2
+    points = points.map { CGPoint(x: $0.x - middle, y: $0.y - ground + 0.3) }
+
+    // His eyes sit halfway up the shape's middle, as far apart as he likes
+    // while both still have room around them.
+    let height = (points[0].y + points[8].y) / 2
+    let across = crossings(points, atY: height)
+    let centre = (across.min()! + across.max()!) / 2
+    let holding = [Eye.round, .wide, .squeeze].randomElement(using: &rng)!
+    let wanted = holding == .round ? [2.7, 5.4].randomElement(using: &rng)! : [2.7, 3.8, 5.4].randomElement(using: &rng)!
+    let spacing = stride(from: wanted, to: 2.5, by: -0.25).first { s in
+        [centre - s, centre + s].allSatisfy { x in
+            let ys = crossings(points.map { CGPoint(x: $0.y, y: $0.x) }, atY: x)
+            return ys.contains { $0 < height - 3 } && ys.contains { $0 > height + 3 }
+                && across.contains { $0 < x - 3 } && across.contains { $0 > x + 3 }
+        }
+    } ?? 2.5
+    let after = [Eye.happy, .relax].randomElement(using: &rng)!
+    return Shaped(outline: points, eyes: CGPoint(x: centre, y: height), spacing: spacing, holding: holding, after: after)
+}
+
+/// Shaping: a squash, then one to three shapes rolled for this time, each
+/// held for a breath, straining, flowing straight from one into the next;
+/// then back to himself, pleased.
+private func rolledShaping() -> Script {
+    var rng = SystemRandomNumberGenerator()
+    var frames = [Frame(lump, .round), Frame(squash, .round)]
+    var seconds = [0, 0.45]
+    var after = Eye.happy
+    for _ in 0..<Int.random(in: 1...3, using: &rng) {
+        let shape = shape(using: &rng)
+        after = shape.after
+        let top = shape.outline.map(\.y).min()!
+        func holding(_ outline: Outline, _ k: Double) -> Frame {
+            // `look` moves his eyes from where they'd sit on the lump to the
+            // shape's middle.
+            var frame = Frame(outline, shape.holding, look: CGVector(dx: shape.eyes.x, dy: k * (shape.eyes.y - top * 0.52)))
+            frame.spacing = shape.spacing
+            return frame
+        }
+        frames += [holding(shape.outline, 1), holding(scaled(shape.outline, 1.02, 0.95), 0.95), holding(shape.outline, 1), holding(shape.outline, 1)]
+        for step in [0.8, 0.8, 0.8, 0.55] {
+            seconds.append(seconds.last! + step)
+        }
+    }
+    frames += [Frame(squash, after), Frame(lump, after), Frame(lump, after), Frame(lump, .round)]
+    for step in [0.55, 0.45, 0.9, 0.33] {
+        seconds.append(seconds.last! + step)
+    }
+    let duration = seconds.last!
+    return Script(duration, frames, seconds.map { $0 / duration },
+                  easings: [.inOut, .out] + Array(repeating: .inOut, count: frames.count - 3))
+}
+
+private func area(_ points: Outline) -> Double {
+    abs(points.indices.reduce(0) { sum, i in
+        let p = points[i], q = points[(i + 1) % points.count]
+        return sum + p.x * q.y - q.x * p.y
+    }) / 2
+}
+
+/// Where the closed outline through `points` crosses the line at `y`: the
+/// x of each crossing.
+private func crossings(_ points: Outline, atY y: Double) -> [Double] {
+    points.indices.compactMap { i in
+        let p = points[i], q = points[(i + 1) % points.count]
+        guard (p.y - y) * (q.y - y) <= 0, p.y != q.y else { return nil }
+        return p.x + (y - p.y) / (q.y - p.y) * (q.x - p.x)
     }
 }
 
@@ -435,6 +588,7 @@ func at(_ script: Script, _ u: Double) -> Frame {
     frame.turn = mix(a.turn, b.turn)
     frame.roll = mix(a.roll, b.roll)
     frame.mirrored = CGVector(dx: mix(a.mirrored.dx, b.mirrored.dx), dy: mix(a.mirrored.dy, b.mirrored.dy))
+    frame.spacing = mix(a.spacing, b.spacing)
     return frame
 }
 
@@ -471,8 +625,8 @@ func shapes(_ frame: Frame, gaze: CGVector = .zero, in size: CGSize) -> Shapes {
         return CGAffineTransform(translationX: at.x, y: at.y).rotated(by: angle)
     }
     let own = frame.mirrored
-    mask.addPath(eye(frame.left, mirrored: false), transform: turnAndPlace(CGPoint(x: -3.8 + own.dx, y: own.dy)))
-    mask.addPath(eye(frame.right, mirrored: true), transform: turnAndPlace(CGPoint(x: 3.8 - own.dx, y: own.dy)))
+    mask.addPath(eye(frame.left, mirrored: false), transform: turnAndPlace(CGPoint(x: -frame.spacing + own.dx, y: own.dy)))
+    mask.addPath(eye(frame.right, mirrored: true), transform: turnAndPlace(CGPoint(x: frame.spacing - own.dx, y: own.dy)))
     if frame.mouth {
         mask.addEllipse(in: CGRect(x: -1.4, y: 1.5, width: 2.8, height: 3.4), transform: turnAndPlace(.zero))
     }
@@ -531,6 +685,12 @@ private func eye(_ eye: Eye, mirrored: Bool) -> CGPath {
             $0.addLine(to: CGPoint(x: 1.9 * side, y: 0))
             $0.addLine(to: CGPoint(x: -1.9 * side, y: 2))
         }
+    case .lidded:
+        let r = 2.15, lid = asin(0.4 / r)
+        let path = CGMutablePath()
+        path.addRelativeArc(center: .zero, radius: r, startAngle: .pi + lid, delta: -(.pi + 2 * lid))
+        path.closeSubpath()
+        return path
     case .wide:
         // The pupil sits inside the hole, so with the even-odd rule it stays
         // part of him.

@@ -43,11 +43,12 @@ targets:
   MenubarryTests:
     type: bundle.unit-test
     platform: macOS
-    # The tested file is compiled into the tests, so a test run doesn't launch
+    # The tested files are compiled into the tests, so a test run doesn't launch
     # the app: a launch would add a second Barry to the menu bar.
     sources:
       - Tests
       - Sources/Life.swift
+      - Sources/Poses.swift
     settings:
       base:
         CODE_SIGN_IDENTITY: "-"

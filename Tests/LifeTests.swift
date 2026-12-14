@@ -74,6 +74,63 @@ struct LifeTests {
         #expect(life.click(at: time(10, 1), dice: rolls(0.9)) == [.backflip])
     }
 
+    @Test func aClickWhileAsleepOpensOneEyeAndHeSleepsOn() {
+        var life = Life(at: time(22))
+        _ = life.tick(at: time(22, 1), mac: away, calendar: calendar, dice: rolls(0.5))
+        #expect(life.click(at: time(22, 2), dice: rolls(0.2)) == [.oneEye])
+        #expect(life.loop == .asleep)
+        #expect(!life.isLively(at: time(22, 2)))
+    }
+
+    @Test func aClickWhileOneEyeIsOpenWakesHimDrowsy() {
+        var life = Life(at: time(22))
+        _ = life.tick(at: time(22, 1), mac: away, calendar: calendar, dice: rolls(0.5))
+        #expect(life.clickWhileOneEyeOpen(at: time(22, 2), dice: rolls(0.5)) == [.wake])
+        #expect(life.loop == .resting)
+        #expect(!life.isLively(at: time(22, 2)))
+    }
+
+    @Test func awakeHeShapesEveryFewMinutes() {
+        var life = Life(at: time(10))
+        #expect(!life.tick(at: time(10, 1), mac: calm, calendar: calendar, dice: rolls(0.5)).contains(.shaping))
+        #expect(life.tick(at: time(10, 2), mac: calm, calendar: calendar, dice: rolls(0.5)) == [.shaping])
+        #expect(!life.tick(at: time(10, 2).addingTimeInterval(30), mac: calm, calendar: calendar, dice: rolls(0.5)).contains(.shaping))
+        #expect(life.nextShaping == time(10, 5))
+    }
+
+    @Test func comingBackHeDoesntShapeStraightAway() {
+        var life = Life(at: time(10))
+        _ = life.tick(at: time(10, 1), mac: away, calendar: calendar, dice: rolls(0.5))
+        #expect(life.tick(at: time(10, 20), mac: calm, calendar: calendar, dice: rolls(0.5)) == [.wake])
+        #expect(!life.tick(at: time(10, 20).addingTimeInterval(15), mac: calm, calendar: calendar, dice: rolls(0.5)).contains(.shaping))
+    }
+
+    @Test func asleepHeDoesntShape() {
+        var life = Life(at: time(21))
+        _ = life.tick(at: time(21, 4), mac: calm, calendar: calendar, dice: rolls(0.5))
+        #expect(life.tick(at: time(21, 30), mac: calm, calendar: calendar, dice: rolls(0.5)) == [.fallAsleep])
+        #expect(life.tick(at: time(21, 31), mac: calm, calendar: calendar, dice: rolls(0.5)).isEmpty)
+        #expect(life.nextShaping > time(21, 31))
+    }
+
+    @Test func putInALoopHeStaysThereAWhile() {
+        var life = Life(at: time(10))
+        life.enter(.asleep, at: time(10, 1), dice: rolls(0.5))
+        #expect(life.loop == .asleep)
+        #expect(life.click(at: time(10, 2), dice: rolls(0.2)) == [.oneEye])
+        #expect(life.tick(at: time(10, 3), mac: calm, calendar: calendar, dice: rolls(0.5)).isEmpty)
+        #expect(life.loop == .asleep)
+    }
+
+    @Test func aClickNeverRepeatsTheReactionBefore() {
+        var life = Life(at: time(10))
+        #expect(life.click(at: time(10, 1), dice: rolls(0.2)) == [.jump])
+        #expect(life.click(at: time(10, 1), dice: rolls(0.2)) == [.perk])
+        #expect(life.click(at: time(10, 1), dice: rolls(0.2)) == [.jump])
+        #expect(life.click(at: time(10, 1), dice: rolls(0.99)) == [.backflip])
+        #expect(life.click(at: time(10, 1), dice: rolls(0.99)) == [.perk])
+    }
+
     @Test func beingLivelyBringsTheNextMoveCloser() {
         var lively = Life(at: time(10))
         _ = lively.hover(at: time(10, 1), dice: rolls(0.5))

@@ -13,12 +13,17 @@ is generated and not in git. Signed to run locally (no Apple ID).
 - **Loops**, what he is while nothing happens, on repeat: **asleep**, **on
   his back** (asleep, lopsided, his bulk shifting side to side), **resting**
   (∪ eyes), **awake** (round eyes), **flustered** (the Mac is busy: wide
-  eyes, a sweat drop at his temple) and **droopy** (low battery: spread out).
+  eyes, a sweat drop at his temple) and **droopy** (low battery: spread
+  out, heavy-lidded but awake, so he never looks asleep).
 - **Moves**, once and back to his loop: **waking up**, **falling asleep**,
   **one eye open**, **rolling over** (from on his back to asleep) and
   **rolling back**, **glance**, **perking up** (stretched up like a pear,
   ^^ eyes, a jiggle running through him), **jump**, **backflip** (his face rolls over his back),
   **the combo** (a jump, straight into a backflip, straight into perking up),
+  **shaping** (every few minutes while he's awake or resting: one to three
+  blobby, lopsided shapes in a row, rolled anew each time and about his own
+  size, straining in them, pleased with ^^ or ∪∪ only once he's back; gentle
+  inward curves are fine, sharp dents and points never),
   **yawn**, **bothered** (the pointer on him for 5
   seconds: each eye rolls once round, the left clockwise and the right
   counterclockwise, then a giggle with shaking shoulders) and **brrrr** (a third click while
@@ -26,7 +31,9 @@ is generated and not in git. Signed to run locally (no Apple ID).
   through him).
 - **Bothered**: a click on him or the pointer moving over him. He wakes if
   asleep and stays **lively** for a while: awake, quicker to move, his eyes
-  following the pointer more, like a dog that's been petted.
+  following the pointer more, like a dog that's been petted. A click while
+  he's asleep only gets one eye open; a click while that eye is open wakes
+  him drowsy (resting, not lively). The pointer still wakes him properly.
 - **Incidents**: things on the Mac that catch his eye: switching apps, and
   starting to type after a pause.
 - **The lump**: his outline at rest.
@@ -37,6 +44,8 @@ is generated and not in git. Signed to run locally (no Apple ID).
   while after you bother him.
 - He doesn't need you: no needs, no care, nothing to keep up. A left click
   is for him; his menu (About, Quit) is on right-click and Control-click.
+  With Option held, the menu adds **the debug menu**: what's next in his
+  day, Play (any move), Put Him In (any loop) and a speed-up of his day.
 - He draws in the menu bar's text colour, with his eyes, mouth and drop cut
   out of him, so he follows a light or dark menu bar.
 - His item is as wide as his widest pose, so the icons beside him never shift.
@@ -65,7 +74,8 @@ cp -R build/Build/Products/Release/Menubarry.app /Applications/
 ```
 
 Tests: `xcodebuild test -scheme Menubarry -derivedDataPath build/tests`.
-They compile `Life.swift` in, so a run doesn't launch the app.
+They compile `Life.swift` and `Poses.swift` in, so a run doesn't launch
+the app.
 
 ## Code
 
